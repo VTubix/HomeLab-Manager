@@ -72,14 +72,72 @@ fn beszel_logout(session:State<'_,Session>)->Result<(),String>{
 }
 
 #[tauri::command]
-async fn beszel_resume(session:State<'_,Session>)->Result<Option<Value>,String>{
- let Some(saved)=get_saved_session()? else{return Ok(None)};
- // Validate saved session before accepting it.
- let endpoint=format!("{}/api/collections/systems/records?perPage=1",saved.url);
- fetch_json(&client()?,&endpoint,&saved.token).await?;
- let address=saved.url.clone();
- *session.0.lock().map_err(|_|"Sperrfehler")?=Some(saved);
- Ok(Some(json!({"url":address})))
+async fn beszel_resume(
+    session: State<'_, Session>
+) -> Result<Option<Value>, String> {
+
+    let Some(saved) = get_saved_session()? else {
+        return Ok(None);
+    };
+
+    let response = client()?
+        .post(format!(
+            "{}/api/collections/users/auth-refresh",
+            saved.url
+        ))
+        .header("Authorization", &saved.token)
+        .send()
+        .await
+        .map_err(|_| {
+            "Beszel derzeit nicht erreichbar".to_string()
+        })?;
+
+    let status = response.status();
+
+    if status.as_u16() == 401 || status.as_u16() == 403 {
+        eprintln!(
+            "[Beszel] Gespeicherte Sitzung ungueltig: HTTP {status}"
+        );
+
+        return Err(
+            "Beszel-Sitzung abgelaufen oder ungueltig. Bitte erneut anmelden."
+                .to_string()
+        );
+    }
+
+    if !status.is_success() {
+        return Err(format!(
+            "Beszel-Sitzungspruefung fehlgeschlagen: HTTP {status}"
+        ));
+    }
+
+    let body: Value = response.json()
+        .await
+        .map_err(|_| {
+            "Ungueltige Antwort bei Sitzungspruefung".to_string()
+        })?;
+
+    let token = body.get("token")
+        .and_then(Value::as_str)
+        .filter(|t| !t.is_empty())
+        .ok_or("Kein gueltiger Sitzungstoken erhalten")?
+        .to_string();
+
+    let address = saved.url.clone();
+
+    let mut lock = session.0.lock()
+        .map_err(|_| "Sperrfehler")?;
+
+    persist_session(&address, &token)?;
+
+    *lock = Some(Credentials {
+        url: address.clone(),
+        token,
+    });
+
+    eprintln!("[Beszel] Sitzung erfolgreich erneuert");
+
+    Ok(Some(json!({"url": address})))
 }
 #[tauri::command]
 fn beszel_export_session(session:State<'_,Session>)->Result<Value,String>{
@@ -96,6 +154,57 @@ async fn beszel_restore_session(url:String,token:String,session:State<'_,Session
  *session.0.lock().map_err(|_|"Sperrfehler")?=Some(Credentials{url:base,token});
  Ok(true)
 }
+#[tauri::command]
+async fn beszel_refresh_session(
+    session: State<'_, Session>
+) -> Result<bool, String> {
+    let (base, token) = {
+        let lock = session.0.lock()
+            .map_err(|_| "Sperrfehler")?;
+        let creds = lock.as_ref()
+            .ok_or("Nicht angemeldet")?;
+        (creds.url.clone(), creds.token.clone())
+    };
+
+    let response = client()?
+        .post(format!("{base}/api/collections/users/auth-refresh"))
+        .header("Authorization", &token)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !response.status().is_success() {
+        return Err(format!(
+            "Sitzungserneuerung fehlgeschlagen (HTTP {})",
+            response.status()
+        ));
+    }
+
+    let body: Value = response.json()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let new_token = body.get("token")
+        .and_then(Value::as_str)
+        .filter(|t| !t.is_empty())
+        .ok_or("Kein neuer Token erhalten")?;
+
+    let mut lock = session.0.lock()
+        .map_err(|_| "Sperrfehler")?;
+
+    let current = lock.as_mut()
+        .ok_or("Nicht angemeldet")?;
+
+    if current.url != base || current.token != token {
+        return Err("Sitzung wurde inzwischen geaendert".into());
+    }
+
+    persist_session(&base, new_token)?;
+    current.token = new_token.to_string();
+
+    Ok(true)
+}
+
 #[tauri::command]
 async fn beszel_snapshot(session:State<'_,Session>)->Result<Value,String>{
     // Avoid holding the mutex across await.
@@ -277,6 +386,6 @@ pub fn run() {
     #[cfg(debug_assertions)]
     let builder = builder.plugin(tauri_plugin_process::init());
     builder
-      .invoke_handler(tauri::generate_handler![beszel_login,beszel_logout,beszel_resume,beszel_export_session,beszel_restore_session,beszel_snapshot,beszel_records,beszel_containers,save_asset,load_asset,delete_asset,read_preferences,write_preferences,backup_preferences,backup_preferences_to,write_export_file])
+      .invoke_handler(tauri::generate_handler![beszel_login,beszel_logout,beszel_resume,beszel_export_session,beszel_restore_session,beszel_refresh_session,beszel_snapshot,beszel_records,beszel_containers,save_asset,load_asset,delete_asset,read_preferences,write_preferences,backup_preferences,backup_preferences_to,write_export_file])
       .run(tauri::generate_context!()).expect("error while running HomeLab Manager");
 }

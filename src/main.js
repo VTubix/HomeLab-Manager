@@ -7,7 +7,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { save as chooseSavePath, open as chooseFolder } from '@tauri-apps/plugin-dialog';
 const app = document.querySelector('#app');
 const releaseBuild = Boolean(window.__TAURI_INTERNALS__) && !import.meta.env.DEV;
-const updaterState = { version: '0.3.0', status: '', available: null, busy: false, progress: null, checked: false };
+const updaterState = { version: '…', status: '', available: null, busy: false, progress: null, checked: false };
 async function checkForAppUpdates({silent=false}={}) {
   if (!releaseBuild) { updaterState.status='Updates funktionieren in der installierten Windows-Version. Im Entwicklungsmodus sind sie deaktiviert.'; render(); return; }
   if (updaterState.busy) return;
@@ -196,7 +196,7 @@ async function resumeSavedSession(){
   s.connected=true;
   await refresh(false);
   if(s.error){s.connected=false;s.error='Gespeicherte Sitzung muss erneuert werden: '+s.error;render()}
- }catch(e){console.info('Keine gespeicherte Sitzung:',String(e))}
+ }catch(e){s.connected=false;s.error='Gespeicherte Beszel-Sitzung: '+String(e);connectionLog('Sitzungspruefung beim App-Start fehlgeschlagen'); console.info('Sitzungspruefung fehlgeschlagen');render()}
 }
 // AES-256-GCM, PBKDF2-SHA256 with random 16-byte salt and 12-byte IV.
 const enc=new TextEncoder(),dec=new TextDecoder();
@@ -290,7 +290,7 @@ const bar=(val,blue=false)=>`<div class="track ${blue?'blue':''}"><i style="widt
 function diskCard(d){return `<article class="disk card"><div class="disk-title"><div><h3>${safe(d.id)}</h3><small>${safe(d.host)}</small></div><span class="drive-icon">▤</span></div><div class="disk-values"><b>${diskFmt(d.used,d.total)}</b><span>von ${diskFmt(d.total,d.total)} belegt</span></div>${bar(pct(d.used,d.total),true)}<div class="disk-bottom"><span>${n(pct(d.used,d.total))}% verwendet</span><span>${diskFmt(Math.max(0,d.total-d.used),d.total)} frei</span></div></article>`}
 function diskGroups(view){return `<div class="disk-groups">${groupServers().map((sys,idx)=>{const disks=drivesFor(sys),closed=prefs.collapsed.includes(sys.name);return `<section class="storage-group card" data-group="${safe(sys.name)}"><div class="group-header"><button class="collapse" data-collapse="${safe(sys.name)}" aria-expanded="${!closed}"><span class="tiny-logo">${logo(sys)}</span><strong>${safe(serverTitle(sys))}</strong><small>${disks.length} Laufwerke</small><span>${closed?'▸':'▾'}</span></button><span class="order-controls"><span class="drag-handle" data-drag-handle="group" data-drag-id="${safe(sys.name)}" title="Speichergruppe ziehen">⠿ Ziehen</span><button data-move="group" data-id="${safe(sys.id)}" data-direction="-1" title="Nach oben" ${idx===0?'disabled':''}>↑</button><button data-move="group" data-id="${safe(sys.id)}" data-direction="1" title="Nach unten" ${idx===s.systems.length-1?'disabled':''}>↓</button></span></div>${closed?'':`<div class="disk-grid">${disks.map(d=>diskCard(d)).join('')}</div>${view==='storage'?`<div class="suborder"><span>Laufwerke anordnen:</span>${disks.map((d,i)=>`<span class="disk-move" data-disk-row="${safe(d.id)}" data-disk-host="${safe(sys.name)}"><span class="drag-handle" data-drag-handle="disk" data-drag-id="${safe(d.id)}" data-host="${safe(sys.name)}" title="Laufwerk ziehen">⠿</span> ${safe(d.id)} <button data-move="disk" data-host="${safe(sys.name)}" data-id="${safe(d.id)}" data-direction="-1" ${i===0?'disabled':''}>↑</button><button data-move="disk" data-host="${safe(sys.name)}" data-id="${safe(d.id)}" data-direction="1" ${i===disks.length-1?'disabled':''}>↓</button></span>`).join('')}</div>`:''}`}</section>`}).join('')}</div>`}
 function serverCard(sys,i){const st=metric(sys.id),temp=temperature(st);return `<article class="server card" data-server-drag="${safe(sys.id)}"><div class="serverhead"><div class="servericon">${logo(sys)}</div><span class="state ${sys.status==='up'?'up':'down'}">● ${sys.status==='up'?'Online':safe(sys.status||'Unbekannt')}</span></div><button class="server-open" data-open="${safe(sys.id)}" title="Serverdetails öffnen"><h3>${safe(serverTitle(sys))} <span>↗</span></h3><p class="nickname">${safe(desc[sys.name]||'System')}</p></button><div class="metric"><div><span>CPU</span><b>${n(st.cpu)}%</b></div>${bar(st.cpu)}</div><div class="metric"><div><span>RAM</span><b>${n(st.mp)}%</b></div>${bar(st.mp,true)}</div><div class="serverfooter"><span>♨ ${temp===undefined?'–':n(temp)} °C</span><span>${st.d?diskFmt(st.d,st.d):'Keine Daten'}</span></div><div class="card-actions"><button data-move="server" data-id="${safe(sys.id)}" data-direction="-1" ${i===0?'disabled':''}>↑</button><button data-move="server" data-id="${safe(sys.id)}" data-direction="1" ${i===s.systems.length-1?'disabled':''}>↓</button><button class="service-link" data-service="${safe(sys.id)}" title="Zugehörigen Dienst im Browser öffnen">↗ Dienst öffnen</button><span class="drag-handle" data-drag-handle="server" title="Zum Verschieben ziehen">⠿ Ziehen</span></div></article>`}
-function overview(){const systems=servers(),online=systems.filter(x=>x.status==='up').length,extra=allDrives().filter(d=>d.id!=='Systemlaufwerk').length;return `<div class="stats"><div class="summary card"><span>Server gesamt</span><strong>${systems.length}</strong><small>${online} online</small></div><div class="summary card"><span>Zusätzliche Laufwerke</span><strong>${extra}</strong><small>Über Beszel erkannt</small></div><div class="summary card"><span>Status</span><strong>${online===systems.length?'Bereit':'Prüfen'}</strong><small>${systems.length-online} offline</small></div></div><section><div class="section-title"><h2>Deine Server</h2><span>Per Maus ziehen oder Pfeile verwenden</span></div><div class="server-grid">${systems.map(serverCard).join('')}</div></section><section><div class="section-title"><h2>Festplatten nach Server</h2><span>${allDrives().length} Laufwerke</span></div>${diskGroups('overview')}</section>${prefs.extraServices.length?`<section><div class="section-title"><h2>Eigene Webdienste</h2><span>${prefs.extraServices.length} Dienste</span></div><div class="card settings-card"><div class="docker-items">${prefs.extraServices.map(item=>`<div class="docker-item"><div class="docker-item-description">${serviceImages[item.id]?`<img src="${safe(serviceImages[item.id])}" alt="" class="brand-img" style="width:30px;height:30px;float:left;margin-right:8px">`:``}<b>${safe(item.name)}</b><small>${safe(item.url)}</small></div><button class="secondary" data-extra-open="${safe(item.id)}">↗ Öffnen</button></div>`).join('')}</div></div></section>`:``}`}
+function overview(){const systems=servers(),online=systems.filter(x=>x.status==='up').length,extra=allDrives().filter(d=>d.id!=='Systemlaufwerk').length;return `<div class="stats"><div class="summary card"><span>Server gesamt</span><strong>${systems.length}</strong><small>${online} online</small></div><div class="summary card"><span>Zusätzliche Laufwerke</span><strong>${extra}</strong><small>Über Beszel erkannt</small></div><div class="summary card"><span>Status</span><strong>${s.error?'Verbindungsproblem':!s.updated?'Warte auf Daten':!systems.length?'Keine Server':online===systems.length?'Bereit':'Prüfen'}</strong><small>${systems.length-online} offline</small></div></div><section><div class="section-title"><h2>Deine Server</h2><span>Per Maus ziehen oder Pfeile verwenden</span></div><div class="server-grid">${systems.map(serverCard).join('')}</div></section><section><div class="section-title"><h2>Festplatten nach Server</h2><span>${allDrives().length} Laufwerke</span></div>${diskGroups('overview')}</section>${prefs.extraServices.length?`<section><div class="section-title"><h2>Eigene Webdienste</h2><span>${prefs.extraServices.length} Dienste</span></div><div class="card settings-card"><div class="docker-items">${prefs.extraServices.map(item=>`<div class="docker-item"><div class="docker-item-description">${serviceImages[item.id]?`<img src="${safe(serviceImages[item.id])}" alt="" class="brand-img" style="width:30px;height:30px;float:left;margin-right:8px">`:``}<b>${safe(item.name)}</b><small>${safe(item.url)}</small></div><button class="secondary" data-extra-open="${safe(item.id)}">↗ Öffnen</button></div>`).join('')}</div></div></section>`:``}`}
 function chart(data,fn,title,unit='%'){const values=data.map(x=>Number(fn(x))).filter(x=>Number.isFinite(x)),max=unit==='%'?100:Math.max(1,...values)*1.1; if(values.length<2)return `<div class="emptychart">Noch nicht genügend Verlaufsmesswerte.</div>`;const points=values.slice().reverse().map((v,i)=>`${(i/(values.length-1)*100).toFixed(2)},${(100-clamp(v/max*100)).toFixed(2)}`).join(' ');return `<div class="chart card"><div class="chart-title">${safe(title)} <span>${n(values[0])} ${safe(unit)}</span></div><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${safe(title)} Verlauf"><line x1="0" y1="50" x2="100" y2="50"/><line x1="0" y1="99" x2="100" y2="99"/><polyline points="${points}"/></svg><div class="chart-foot">Letzte ${values.length} Messpunkte · neuester rechts</div></div>`}
 function detail(){const sys=s.systems.find(x=>x.id===s.detail);if(!sys)return '<p>Server nicht gefunden.</p>';const st=metric(sys.id),history=s.history[sys.id]||[],temp=temperature(st),interfaces=Object.entries(st.ni||{});return `<section><button class="secondary" id="back">← Zur Übersicht</button><div class="detail-heading"><div class="servericon large">${logo(sys)}</div><div><h2>${safe(serverTitle(sys))}</h2><p>${safe(desc[sys.name]||'System')} · ${sys.status==='up'?'Online':'Status: '+safe(sys.status)}</p><small>Messzeitpunkt: ${displayTime(measureTime(sys.id))}</small><div class="service-actions"><button class="secondary" data-service="${safe(sys.id)}">↗ ${safe({"OctoPi":"OctoPrint öffnen","HAOS Dell":"Home Assistant öffnen","Docker-Pi":"Portainer öffnen","Plex-Pi":"Plex öffnen"}[sys.name]||"Dienst öffnen")}</button></div></div></div><div class="stats detail-stats"><div class="summary card"><span>CPU</span><strong>${n(st.cpu)}%</strong>${bar(st.cpu)}</div><div class="summary card"><span>RAM</span><strong>${n(st.mp)}%</strong>${bar(st.mp,true)}</div><div class="summary card"><span>Temperatur</span><strong>${temp===undefined?'–':n(temp)+' °C'}</strong><small>Aus Beszel</small></div></div><div class="charts">${chart(history,x=>x.stats?.cpu,'CPU-Verlauf')}${chart(history,x=>x.stats?.mp,'RAM-Verlauf')}${chart(history,x=>temperature(x.stats||{}),'Temperatur','°C')}${chart(history,x=>Number(x.stats?.b?.[0]||0)/1024,'Netzwerk gesendet','KB/s')}${chart(history,x=>Number(x.stats?.b?.[1]||0)/1024,'Netzwerk empfangen','KB/s')}</div><h2 class="detail-section">Netzwerkschnittstellen</h2><div class="list-card card">${interfaces.map(([name,values])=>`<div class="list-row"><b>${safe(name)}</b><span>Aktuell: ↑ ${n((values[0]||0)/1024)} KB/s · ↓ ${n((values[1]||0)/1024)} KB/s</span></div>`).join('')||'Keine Netzwerkdaten'}</div><h2 class="detail-section">Laufwerke</h2><div class="disk-grid">${drivesFor(sys).map(diskCard).join('')}</div></section>`}
 // Static classifications, but live container names and states always come from Beszel.
@@ -418,7 +418,7 @@ function restoreSettingsDraft(){
   settingsFocusedDraft=null;
 }
 function clearSettingsDraft(prefix){for(const key of settingsDraft.keys())if(key.startsWith(prefix))settingsDraft.delete(key)}
-function render(){captureSettingsDraft();if(s.page!=='settings'||!s.connected)settingsDraft.clear();settingsRendered=s.page==='settings'&&s.connected;const pageTitle={overview:'Serverübersicht',storage:'Speicherübersicht',docker:'Docker-Übersicht',settings:'Einstellungen',detail:'Serverdetails'}[s.page]||'HomeLab';const background=prefs.background&&prefs.showBackground?`<div class="wallpaper" style="background-image:linear-gradient(rgba(6,12,25,${prefs.dim/100}),rgba(6,12,25,${prefs.dim/100})),url('${prefs.background}')"></div>`:'';app.innerHTML=`${background}<div class="shell"><aside class="sidebar"><div class="brand"><div class="brandmark">${prefs.customLogo?`<img src="${prefs.customLogo}" alt="Eigenes HomeLab-Logo">`:'H'}</div><div><b>HomeLab</b><small>MANAGER <span>0.3.0</span></small></div></div><nav aria-label="Navigation">${[['overview','▦','Übersicht'],['storage','▤','Speicher'],...(s.dockerDetected?[['docker','▣','Docker']]:[]),['settings','⚙','Einstellungen']].map(([id,ico,name])=>`<button class="navitem ${s.page===id||(s.page==='detail'&&id==='overview')?'selected':''}" data-nav="${id}">${ico} <span>${name}</span></button>`).join('')}</nav><div class="sidebarfoot"><span class="signal ${s.connected?'ok':''}"></span>${s.connected?'Beszel verbunden':'Nicht verbunden'}<small>${safe(s.url)}</small></div></aside><main><header><div><div class="eyebrow">DEIN PRIVATES HOMELAB</div><h1>${pageTitle}</h1><p>${s.page==='overview'?'Alle deine Systeme an einem Ort – direkt aus Beszel.':s.page==='storage'?'Jedes Laufwerk sauber nach Server kategorisiert.':s.page==='docker'?'Containerdaten direkt aus Beszel.':s.page==='settings'?'Personalisiere deinen HomeLab Manager.':'Detaillierte Messwerte und Diagramme.'}</p></div><div class="header-actions"><span class="updated">${s.updated?'Abfrage '+displayTime(s.updated):'Noch keine Abfrage'}</span><button id="refresh" class="secondary" ${!s.connected||s.busy?'disabled':''}>↻ Aktualisieren</button><button id="logout" class="secondary" ${!s.connected?'disabled':''}>Abmelden</button></div></header>${s.error?`<div class="alert" role="alert">${safe(s.error)}</div>`:''}${!s.connected?loginView():s.page==='overview'?overview():s.page==='storage'?`<div class="section-title"><h2>Deine Festplatten</h2><span>${allDrives().length} Laufwerke</span></div>${diskGroups('storage')}`:s.page==='docker'?dockerView():s.page==='settings'?settingsView():detail()}<footer>HomeLab Manager 0.3.0 · Automatische Abfrage alle ${prefs.refreshSeconds}s · Beszel bleibt Datenquelle · Nur Lesezugriff</footer></main></div>`;if(settingsRendered)restoreSettingsDraft();wire()}
+function render(){captureSettingsDraft();if(s.page!=='settings'||!s.connected)settingsDraft.clear();settingsRendered=s.page==='settings'&&s.connected;const pageTitle={overview:'Serverübersicht',storage:'Speicherübersicht',docker:'Docker-Übersicht',settings:'Einstellungen',detail:'Serverdetails'}[s.page]||'HomeLab';const background=prefs.background&&prefs.showBackground?`<div class="wallpaper" style="background-image:linear-gradient(rgba(6,12,25,${prefs.dim/100}),rgba(6,12,25,${prefs.dim/100})),url('${prefs.background}')"></div>`:'';app.innerHTML=`${background}<div class="shell"><aside class="sidebar"><div class="brand"><div class="brandmark">${prefs.customLogo?`<img src="${prefs.customLogo}" alt="Eigenes HomeLab-Logo">`:'H'}</div><div><b>HomeLab</b><small>MANAGER <span>${safe(updaterState.version)}</span></small></div></div><nav aria-label="Navigation">${[['overview','▦','Übersicht'],['storage','▤','Speicher'],...(s.dockerDetected?[['docker','▣','Docker']]:[]),['settings','⚙','Einstellungen']].map(([id,ico,name])=>`<button class="navitem ${s.page===id||(s.page==='detail'&&id==='overview')?'selected':''}" data-nav="${id}">${ico} <span>${name}</span></button>`).join('')}</nav><div class="sidebarfoot"><span class="signal ${s.connected&&!s.error?'ok':''}"></span>${s.connected?(s.error?'Beszel: Verbindungsproblem':'Beszel verbunden'):'Nicht verbunden'}<small>${safe(s.url)}</small></div></aside><main><header><div><div class="eyebrow">DEIN PRIVATES HOMELAB</div><h1>${pageTitle}</h1><p>${s.page==='overview'?'Alle deine Systeme an einem Ort – direkt aus Beszel.':s.page==='storage'?'Jedes Laufwerk sauber nach Server kategorisiert.':s.page==='docker'?'Containerdaten direkt aus Beszel.':s.page==='settings'?'Personalisiere deinen HomeLab Manager.':'Detaillierte Messwerte und Diagramme.'}</p></div><div class="header-actions"><span class="updated">${s.updated?'Abfrage '+displayTime(s.updated):'Noch keine Abfrage'}</span><button id="refresh" class="secondary" ${!s.connected||s.busy?'disabled':''}>↻ Aktualisieren</button><button id="logout" class="secondary" ${!s.connected?'disabled':''}>Abmelden</button></div></header>${s.error?`<div class="alert" role="alert">${safe(s.error)}</div>`:''}${!s.connected?loginView():s.page==='overview'?overview():s.page==='storage'?`<div class="section-title"><h2>Deine Festplatten</h2><span>${allDrives().length} Laufwerke</span></div>${diskGroups('storage')}`:s.page==='docker'?dockerView():s.page==='settings'?settingsView():detail()}<footer>HomeLab Manager ${safe(updaterState.version)} · Automatische Abfrage alle ${prefs.refreshSeconds}s · Beszel bleibt Datenquelle · Nur Lesezugriff</footer></main></div>`;if(settingsRendered)restoreSettingsDraft();wire()}
 function reorder(list,key,direction){let a=list.slice();let i=a.indexOf(key);if(i<0||i+direction<0||i+direction>=a.length)return a;[a[i],a[i+direction]]=[a[i+direction],a[i]];return a}
 async function showDetail(id){s.detail=id;s.page='detail';render();try{const res=await records('system_stats',id,90);s.history[id]=res.items||[]}catch(err){s.error='Verlauf nicht geladen: '+String(err.message||err)}render()}
 async function detectDocker(){
@@ -589,7 +589,156 @@ function promptServerRebindings(){
  }
  prefs.pendingServerBindings=[];save();
 }
-async function refresh(showLoading=true){if(!s.connected||s.busy)return;s.busy=true;if(showLoading)document.querySelector('#refresh')?.setAttribute('disabled','');try{const res=await snapshot();s.systems=res.systems;s.metrics=res.metrics;promptServerRebindings();await loadServerIcons();s.updated=new Date();detectDocker().catch(err=>console.warn('Docker-Erkennung:',err));s.error='';if(s.page==='detail'&&s.detail){try{const h=await records('system_stats',s.detail,90);s.history[s.detail]=h.items||[]}catch{}}}catch(err){s.error='Daten konnten nicht geladen werden: '+String(err.message||err)}finally{s.busy=false;render()}}
+const CONNECTION_LOG_KEY = 'homelab.connection.log';
+
+function connectionLog(event) {
+  try {
+    const entries = JSON.parse(
+      localStorage.getItem(CONNECTION_LOG_KEY) || '[]'
+    );
+
+    entries.push({
+      timestamp: new Date().toISOString(),
+      event: String(event)
+    });
+
+    localStorage.setItem(
+      CONNECTION_LOG_KEY,
+      JSON.stringify(entries.slice(-500))
+    );
+  } catch {
+    // Logging must never interrupt the application.
+  }
+}
+
+let lastSessionRefresh = 0;
+const SESSION_REFRESH_INTERVAL = 5 * 60 * 1000;
+
+async function renewBeszelSession() {
+  if (!native) return false;
+
+  await invoke('beszel_refresh_session');
+  lastSessionRefresh = Date.now(); connectionLog('Sitzung erneuert');
+
+  return true;
+}
+
+async function refresh(showLoading=true) {
+  if (!s.connected || s.busy) return;
+
+  s.busy = true;
+
+  if (showLoading) {
+    document.querySelector('#refresh')
+      ?.setAttribute('disabled', '');
+  }
+
+  try {
+    let renewed = false;
+
+    if (
+      native &&
+      Date.now() - lastSessionRefresh >= SESSION_REFRESH_INTERVAL
+    ) {
+      await renewBeszelSession();
+      renewed = true;
+    }
+
+    let res;
+
+    try {
+      res = await snapshot();
+    } catch (err) {
+      if (!native || renewed) throw err;
+
+      await renewBeszelSession();
+      renewed = true;
+      res = await snapshot();
+    }
+
+    if (
+      !res ||
+      !Array.isArray(res.systems)
+    ) {
+      throw Error('Ungueltige Beszel-Antwort');
+    }
+
+    if (
+      native &&
+      s.systems.length > 0 &&
+      res.systems.length === 0 &&
+      !renewed
+    ) {
+      await renewBeszelSession();
+      res = await snapshot();
+    }
+
+    if (!res || !Array.isArray(res.systems)) {
+      throw Error('Ungueltige Beszel-Antwort');
+    }
+
+    if (s.systems.length > 0 && res.systems.length === 0) {
+      throw Error(
+        'Beszel liefert unerwartet keine Server. ' +
+        'Die bisherigen Daten bleiben erhalten.'
+      );
+    }
+
+    s.systems = res.systems;
+    s.metrics = res.metrics || {};
+
+    promptServerRebindings();
+    await loadServerIcons();
+
+    s.updated = new Date();
+    s.error = '';
+
+    detectDocker().catch(err =>
+      console.warn('Docker-Erkennung:', err)
+    );
+
+    if (s.page === 'detail' && s.detail) {
+      try {
+        const h = await records(
+          'system_stats', s.detail, 90
+        );
+        s.history[s.detail] = h.items || [];
+      } catch {}
+    }
+
+  } catch (err) {
+    s.error =
+      'Beszel-Aktualisierung fehlgeschlagen. ' +
+      'Letzte bekannte Daten bleiben erhalten. ' +
+      'Erneuter Versuch folgt. ' +
+      String(err.message || err);
+
+    connectionLog('Datenabfrage oder Sitzungserneuerung fehlgeschlagen'); console.warn('Beszel-Verbindung:', err);
+
+  } finally {
+    s.busy = false;
+    render();
+  }
+}
+let lastWakeRefresh = 0;
+
+function refreshAfterWake() {
+  if (!s.connected || s.busy) return;
+
+  const now = Date.now();
+  if (now - lastWakeRefresh < 2000) return;
+
+  lastWakeRefresh = now;
+  s.lastFetch = now;
+  refresh(false);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshAfterWake();
+});
+
+window.addEventListener('focus', refreshAfterWake);
+window.addEventListener('online', refreshAfterWake);
 render();initializePreferences().then(()=>resumeSavedSession());setInterval(()=>{if(s.connected&&!s.busy&&(!s.lastFetch||Date.now()-s.lastFetch>=prefs.refreshSeconds*1000)){s.lastFetch=Date.now();refresh(false)}},1000);
 
 // Check once on startup in an installed release; never install without a click.
